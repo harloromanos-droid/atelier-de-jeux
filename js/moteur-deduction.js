@@ -24,12 +24,20 @@ const DED_SECTIONS = [
   { k: 'campVisibleSoi', t: 'bool', def: true, label: 'Le joueur voit son camp sur sa carte' },
   { k: 'revelerCamp', t: 'bool', def: true, label: 'Révéler le camp d’un joueur éliminé' },
   { k: 'imposteursSeConnaissent', t: 'bool', def: true, label: 'Les imposteurs se voient entre eux' },
+  { k: 'imposteurSeSait', t: 'bool', def: true, label: 'Le joueur sait s’il est imposteur (même si son camp est caché)' },
 ]},
 { titre: 'Cartes', icone: '🃏', items: [
   { k: 'contexte', t: 'bool', def: true, label: 'Carte contexte piochée au début de chaque tour' },
-  { k: 'imposteurRecoit', t: 'sel', def: 'voisin', label: 'Carte reçue par l’imposteur', opts: [['rien', 'Aucune carte (bluff total)'], ['voisin', 'Carte voisine (même catégorie)'], ['different', 'Carte différente au hasard']] },
+  { k: 'imposteurRecoit', t: 'sel', def: 'voisin', label: 'Carte reçue par l’imposteur', opts: [['rien', 'Aucune carte (bluff total)'], ['voisin', 'Carte voisine (même catégorie)'], ['different', 'Carte différente au hasard'], ['jumelle', 'Pratique jumelle (même sujet, verdict opposé)']] },
   { k: 'cartesInfo', t: 'sel', def: 'tous', label: 'Qui peut lire la carte info', opts: [['tous', 'Tout le monde'], ['majoritaire', 'Seulement le camp majoritaire'], ['aucun', 'Personne']] },
   { k: 'carnet', t: 'bool', def: true, label: 'Carnet de notes par joueur' },
+]},
+{ titre: 'Bonnes / mauvaises pratiques', icone: '⚖️', items: [
+  { k: 'majoriteRecoit', t: 'sel', def: 'aleatoire', label: 'Mode jumelle : pratique donnée à la majorité', aide: 'L’imposteur reçoit l’autre pratique du même sujet. Les camps prennent le nom de leur pratique (bonne = camp bienveillant).', opts: [['aleatoire', 'Au hasard à chaque tour'], ['bonne', 'La bonne pratique'], ['mauvaise', 'La mauvaise pratique']] },
+  { k: 'verdictVisible', t: 'bool', def: true, label: 'Le joueur voit si sa pratique est bonne ou mauvaise', aide: 'Désactivé : chacun doit juger sa propre pratique, l’explication n’est donnée qu’à la fin du tour.' },
+  { k: 'verdictMode', t: 'sel', def: 'aucun', label: 'Verdict sur la pratique de l’imposteur', aide: 'En plus de désigner l’imposteur, le groupe dit si sa pratique est bonne ou mauvaise.', opts: [['aucun', 'Pas de verdict'], ['individuel', 'Chaque joueur, avec son vote'], ['collectif', 'Le groupe, d’une seule voix, après le vote']] },
+  { k: 'verdictPourGagner', t: 'bool', def: false, label: 'La majorité doit aussi trouver le bon verdict pour gagner', aide: 'Si le dernier imposteur est démasqué mais que le verdict est faux, les imposteurs gagnent.' },
+  { k: 'revelerPratiques', t: 'bool', def: true, label: 'Révéler les deux pratiques et leur explication à la fin du tour' },
 ]},
 { titre: 'Indices', icone: '💬', items: [
   { k: 'passages', t: 'num', min: 1, max: 5, def: 1, label: 'Passages d’indices par tour' },
@@ -58,36 +66,59 @@ const DED_SECTIONS = [
   { k: 'ptsVoteJuste', t: 'num', min: 0, max: 20, def: 1, label: 'Points pour avoir voté un imposteur éliminé' },
   { k: 'ptsBluff', t: 'num', min: 0, max: 20, def: 1, label: 'Points par imposteur qui échappe à un vote' },
   { k: 'ptsDevine', t: 'num', min: 0, max: 20, def: 2, label: 'Points bonus si l’imposteur devine la carte' },
+  { k: 'ptsVerdict', t: 'num', min: 0, max: 20, def: 1, label: 'Points pour un verdict juste (bonne / mauvaise pratique)' },
 ]},
 ];
 
+/* Cartes par défaut : des paires de pratiques proches sur un même sujet,
+   l’une bonne, l’autre mauvaise. Format : icône | pratique | sujet | explication | verdict */
+const CYBER_PRATIQUES = [
+'🔑 | Une phrase de passe longue, différente pour chaque compte | Mots de passe | La longueur fait la solidité, et un mot de passe unique limite les dégâts si un site se fait pirater. | bonne',
+'🔑 | Un mot de passe très complexe, le même pour tous ses comptes | Mots de passe | Complexe ne suffit pas : si un seul site fuit, les pirates essaient ce mot de passe partout (credential stuffing). | mauvaise',
+'🗝️ | Ranger ses mots de passe dans un gestionnaire protégé par un mot de passe maître | Ranger ses mots de passe | Un gestionnaire chiffre le coffre, génère des mots de passe uniques et remplit seulement sur le vrai site. | bonne',
+'🗝️ | Ranger ses mots de passe dans un tableur protégé par un mot de passe | Ranger ses mots de passe | Un tableur n’est pas fait pour ça : protection faible, copies et sauvegardes non chiffrées, aucun contrôle du site. | mauvaise',
+'🔄 | Installer les mises à jour de sécurité dès qu’elles sont proposées | Mises à jour | Les mises à jour corrigent des failles déjà connues des attaquants : chaque jour de retard est une porte ouverte. | bonne',
+'🔄 | Reporter les mises à jour tant que tout fonctionne bien | Mises à jour | « Ça marche » ne veut pas dire « c’est sûr » : les failles corrigées sont publiques et vite exploitées. | mauvaise',
+'💾 | Sauvegarder sur un disque externe débranché après chaque sauvegarde | Sauvegardes | Une copie hors ligne échappe au rançongiciel. Règle 3-2-1 : 3 copies, 2 supports, 1 hors site, et on teste la restauration. | bonne',
+'💾 | Sauvegarder sur un disque externe branché en permanence au PC | Sauvegardes | Un disque toujours branché est chiffré en même temps que le PC par un rançongiciel : la sauvegarde disparaît avec. | mauvaise',
+'🔌 | Remettre une clé USB trouvée au service informatique | Clé USB trouvée | Une clé abandonnée peut être un piège (programme malveillant, clé « tueuse »). L’informatique sait l’analyser sans risque. | bonne',
+'🔌 | Brancher une clé USB trouvée pour retrouver son propriétaire | Clé USB trouvée | Brancher suffit parfois à infecter le poste : c’est exactement ce que l’attaquant espère. | mauvaise',
+'📶 | Demander au personnel le nom exact du Wi-Fi avant de s’y connecter | Wi-Fi public | Un pirate peut créer un faux réseau au nom ressemblant. Vérifier le nom, et éviter les opérations sensibles ou passer par un VPN. | bonne',
+'📶 | Se connecter au premier Wi-Fi gratuit dont le nom ressemble à celui du café | Wi-Fi public | Un faux point d’accès (« evil twin ») permet d’intercepter ou de rediriger ce que vous faites. | mauvaise',
+'🖥️ | Verrouiller sa session (Windows + L) dès qu’on quitte son poste | Quitter son poste | Une session verrouillée exige le mot de passe : personne ne peut utiliser vos accès pendant votre absence. | bonne',
+'🖥️ | Éteindre seulement l’écran quand on quitte son poste quelques minutes | Quitter son poste | L’écran éteint ne protège rien : il suffit de bouger la souris pour accéder à la session ouverte. | mauvaise',
+'📱 | Accepter une demande de double authentification seulement si on vient de se connecter | Double authentification | Une demande que vous n’avez pas déclenchée signifie que quelqu’un a votre mot de passe : refusez et changez-le. | bonne',
+'📱 | Accepter une demande de double authentification inattendue pour qu’elle arrête de sonner | Double authentification | C’est l’attaque par fatigue : le pirate a votre mot de passe et attend que vous cédiez. | mauvaise',
+'🎣 | Après un mail d’alerte de la banque, taper soi-même l’adresse du site | Mail d’alerte | Passer par l’adresse connue évite les faux sites, même très ressemblants. | bonne',
+'🎣 | Après un mail d’alerte de la banque, cliquer sur le lien si le cadenas s’affiche | Mail d’alerte | Le cadenas prouve seulement que la connexion est chiffrée, pas que le site est le bon : les faux sites en ont aussi. | mauvaise',
+'📎 | Appeler un collègue à son numéro habituel avant d’ouvrir sa pièce jointe inattendue | Pièce jointe | Une boîte mail piratée envoie des pièces jointes piégées depuis la vraie adresse : on confirme par un autre canal. | bonne',
+'📎 | Ouvrir la pièce jointe inattendue d’un collègue puisque c’est sa vraie adresse | Pièce jointe | La bonne adresse ne prouve rien : un compte compromis est le meilleur vecteur d’un pirate. | mauvaise',
+'🎭 | Raccrocher et rappeler le support au numéro officiel quand un « technicien » vous appelle | Faux support | Le rappel au numéro officiel déjoue l’usurpation : un vrai technicien comprendra. | bonne',
+'🎭 | Laisser un technicien qui vous appelle prendre la main s’il connaît votre nom et votre service | Faux support | Ces informations se trouvent facilement (réseaux sociaux, annuaire) : ce n’est pas une preuve d’identité. | mauvaise',
+'💬 | Publier ses photos de vacances une fois rentré chez soi | Réseaux sociaux | Publier après coup ne signale pas une maison vide et limite les infos exploitables en temps réel. | bonne',
+'💬 | Publier ses photos de vacances en direct avec la localisation | Réseaux sociaux | Vous annoncez que le logement est vide et où vous êtes : utile aux cambrioleurs comme aux escrocs. | mauvaise',
+'🛡️ | Garder un seul antivirus actif et à jour | Antivirus | Un antivirus à jour suffit ; il ne remplace pas la vigilance. | bonne',
+'🛡️ | Installer plusieurs antivirus pour être mieux protégé | Antivirus | Plusieurs antivirus se gênent, ralentissent le poste et peuvent se bloquer mutuellement : moins de protection, pas plus. | mauvaise',
+'🧱 | Utiliser son adresse mail pro uniquement pour le travail | Séparation des usages | Une adresse pro inscrite partout finit dans des fuites de données et attire l’hameçonnage ciblé. | bonne',
+'🧱 | Utiliser son adresse mail pro pour s’inscrire sur des sites perso | Séparation des usages | Chaque fuite d’un site perso expose l’entreprise : l’adresse sert ensuite à des attaques ciblées. | mauvaise',
+'📡 | Changer le mot de passe par défaut d’une caméra connectée dès l’installation | Objets connectés | Les mots de passe par défaut sont publics : des robots scannent Internet pour les essayer. | bonne',
+'📡 | Garder le mot de passe par défaut de la caméra puisqu’elle est derrière la box | Objets connectés | La box ne suffit pas : beaucoup d’objets s’ouvrent eux-mêmes vers Internet, et le mot de passe d’usine est connu de tous. | mauvaise',
+'🔒 | Face à des fichiers chiffrés, isoler le poste du réseau puis alerter l’informatique | Rançongiciel | Couper le réseau (câble, Wi-Fi) stoppe la propagation ; laisser le poste allumé garde des traces utiles à l’enquête. | bonne',
+'🔒 | Face à des fichiers chiffrés, éteindre le poste et tenter de réparer seul avant d’alerter | Rançongiciel | Agir seul fait perdre un temps précieux et des preuves ; pendant ce temps l’attaque peut toucher d’autres postes. | mauvaise',
+'🚫 | Faire des captures d’écran, puis signaler et bloquer le harceleur | Cyberharcèlement | Les preuves permettent de signaler et de porter plainte. Le 3018 aide gratuitement. | bonne',
+'🚫 | Supprimer tous les messages et bloquer le harceleur pour tourner la page | Cyberharcèlement | Sans preuves, impossible de faire supprimer les contenus ou de porter plainte. | mauvaise',
+'⚖️ | Partager un fichier client avec l’outil de partage de l’entreprise | Données personnelles | L’outil de l’entreprise est sécurisé et contrôlé : c’est ce qu’exige le RGPD pour les données personnelles. | bonne',
+'⚖️ | S’envoyer un fichier client sur sa messagerie perso pour finir le travail chez soi | Données personnelles | Les données sortent du cadre protégé : c’est une fuite de données au sens du RGPD. | mauvaise',
+'🚨 | Signaler tout de suite à l’informatique un clic sur un lien douteux | Signaler un incident | Plus l’alerte est rapide, plus les dégâts sont limités. Personne ne vous reprochera d’avoir prévenu. | bonne',
+'🚨 | Ne rien dire après un clic sur un lien douteux si rien ne semble s’être passé | Signaler un incident | Un logiciel malveillant reste souvent discret : sans alerte, l’attaquant a tout son temps. | mauvaise',
+'📲 | Installer ses applications uniquement depuis le magasin officiel | Applications | Les magasins officiels vérifient les applications ; on contrôle aussi les autorisations demandées. | bonne',
+'📲 | Installer la version gratuite d’une appli payante trouvée sur un site | Applications | Les applis « crackées » cachent souvent des programmes espions ou des chevaux de Troie. | mauvaise',
+];
+
 const DED_CONTENU = [
-  { k: 'roles', label: 'Cartes rôles (thème commun)', rows: 14,
-    aide: 'Une carte par ligne : icône | nom | catégorie | carte info. Une ligne commençant par # est ignorée (carte désactivée).',
-    def: [
-'🎣 | Hameçonnage (phishing) | Attaque | Message ou SMS qui imite une banque, un service ou un collègue pour voler des identifiants. Réflexe : vérifier l’expéditeur.',
-'🔑 | Mot de passe faible | Risque | Mot de passe court, réutilisé ou facile à deviner. Réflexe : une phrase de passe longue et unique.',
-'🔄 | Mise à jour | Bonne pratique | Les mises à jour corrigent les failles de sécurité. Réflexe : les installer dès qu’elles sont disponibles.',
-'💾 | Sauvegarde | Bonne pratique | Une copie de ses données hors de l’appareil principal. Règle 3-2-1.',
-'🔌 | Clé USB inconnue | Attaque | Une clé trouvée peut contenir un programme malveillant. Réflexe : ne jamais la brancher sur un poste pro.',
-'📶 | Wi-Fi public | Risque | Un réseau ouvert peut être écouté ou usurpé. Réflexe : éviter les opérations sensibles, ou utiliser un VPN.',
-'🔒 | Rançongiciel (ransomware) | Attaque | Un logiciel chiffre les fichiers et réclame une rançon. Réflexe : sauvegardes hors ligne testées.',
-'🖥️ | Verrouillage de session | Bonne pratique | Verrouiller son poste dès qu’on s’éloigne. Réflexe : Windows + L.',
-'🗝️ | Gestionnaire de mots de passe | Bonne pratique | Coffre-fort chiffré qui génère des mots de passe uniques.',
-'📱 | Double authentification | Bonne pratique | Un second facteur en plus du mot de passe. Réflexe : l’activer partout.',
-'📎 | Pièce jointe suspecte | Attaque | Document avec macros ou exécutable reçu sans contexte. Réflexe : confirmer par un autre canal.',
-'🌐 | VPN | Bonne pratique | Tunnel chiffré vers le réseau de confiance, utile hors de l’entreprise.',
-'💬 | Réseaux sociaux | Risque | Publier trop d’informations facilite l’ingénierie sociale.',
-'🎭 | Faux support technique | Attaque | Un faux technicien prend la main sur le poste. Réflexe : ne jamais accorder d’accès à un inconnu.',
-'📜 | Charte informatique | Organisation | Règles d’usage du système d’information en entreprise.',
-'🛡️ | Antivirus | Bonne pratique | Détecte les programmes malveillants connus. Il ne remplace pas la vigilance.',
-'📡 | Objets connectés | Risque | Caméras, assistants vocaux : chaque objet peut servir de porte d’entrée. Réflexe : changer le mot de passe par défaut.',
-'🧱 | Séparation des usages | Bonne pratique | Ne pas mélanger usage pro et perso sur un même compte.',
-'🚫 | Cyberharcèlement | Risque | Harcèlement en ligne répété. Réflexe : garder des preuves, signaler, appeler le 3018 si besoin.',
-'🪪 | Usurpation d’identité | Attaque | Un faux profil ou un accès à vos comptes avec vos informations. Réflexe : limiter les infos publiques.',
-'⚖️ | RGPD et CNIL | Organisation | Règlement européen sur les données personnelles. En France, la CNIL veille à son application.',
-'🏛️ | NIS2 et ANSSI | Organisation | Directive européenne de cybersécurité. L’ANSSI conseille et reçoit les signalements.',
-    ].join('\n') },
+  { k: 'roles', label: 'Cartes rôles (thème commun)', rows: 16,
+    aide: 'Une carte par ligne : icône | nom | catégorie (ou sujet) | carte info | verdict. Le verdict (bonne ou mauvaise) est facultatif : il sert au mode « pratique jumelle », où chaque sujet doit avoir au moins une bonne et une mauvaise pratique proches. Une ligne commençant par # est ignorée.',
+    def: CYBER_PRATIQUES.join('\n') },
   { k: 'contextes', label: 'Cartes contexte', rows: 8,
     aide: 'Une carte par ligne : icône | nom | description.',
     def: [
@@ -108,11 +139,20 @@ const DED_FICHE = {
   deroulement: '1. Carte contexte piochée. 2. Distribution secrète des cartes. 3. Indices à tour de rôle. 4. Discussion. 5. Vote d’élimination. 6. Résultat, puis tour suivant.',
   actions: 'À tout moment : consulter sa carte pendant la distribution, noter dans son carnet, donner son indice quand c’est son tour, voter quand c’est son tour.',
   objectif: 'Le groupe démasque tous les imposteurs. Les imposteurs gagnent s’ils sont aussi nombreux que les autres, ou s’ils devinent la carte.',
-  variantes: 'Majorité / minorité, devinette finale, second vote en cas d’égalité, points, carte info réservée à certains joueurs.',
+  variantes: 'Majorité / minorité, devinette finale, second vote en cas d’égalité, points, carte info réservée à certains joueurs, pratiques jumelles avec verdict « bonne ou mauvaise pratique ».',
 };
 
 /* ---------- Contenu → données ---------- */
-function dedDeck(g) { return lines(g.contenu.roles).map((l, i) => { const [icone, nom, categorie, info] = parts(l, 4); return { id: 'r' + i, icone: icone || '⭐', nom: nom || ('Carte ' + (i + 1)), categorie: categorie || 'Autre', info }; }); }
+function verdictOf(t) { const v = String(t || '').toLowerCase(); if (/^(bon|bonne|b|\+|✅|ok|oui)/.test(v)) return 'bonne'; if (/^(mauvais|mauvaise|m|-|❌|non)/.test(v)) return 'mauvaise'; return ''; }
+function dedDeck(g) { return lines(g.contenu.roles).map((l, i) => { const [icone, nom, categorie, info, v] = parts(l, 5); return { id: 'r' + i, icone: icone || '⭐', nom: nom || ('Carte ' + (i + 1)), categorie: categorie || 'Autre', info, verdict: verdictOf(v) }; }); }
+/* Sujets qui ont au moins une bonne et une mauvaise pratique */
+function sujetsJumeaux(deck) {
+  const s = {};
+  deck.forEach(r => { if (!r.verdict) return; (s[r.categorie] = s[r.categorie] || { bonne: [], mauvaise: [] })[r.verdict].push(r); });
+  return Object.keys(s).filter(k => s[k].bonne.length && s[k].mauvaise.length).map(k => s[k]);
+}
+const VERDICT_LAB = { bonne: '✅ Bonne pratique', mauvaise: '❌ Mauvaise pratique' };
+const verdictActif = cfg => cfg.verdictMode === 'individuel' || cfg.verdictMode === 'collectif';
 function dedCtx(g) { return lines(g.contenu.contextes).map((l, i) => { const [icone, nom, desc] = parts(l, 3); return { id: 'c' + i, icone: icone || '📍', nom: nom || ('Contexte ' + (i + 1)), desc }; }); }
 
 /* ---------- Moteur : logique pure (partagée avec la simulation) ---------- */
@@ -125,6 +165,7 @@ function dedNewGame(cfg, names, deck, contexts) {
     contexte: null, labels: { maj: '', imp: '' }, passage: 1, ordre: [], ordreIdx: 0,
     votants: [], vIdx: 0, votes: {}, candidats: null, tie: null, revoteDone: false,
     elims: [], devinetteFor: null, log: [], see: null,
+    cartes: { maj: null, imp: null }, verdicts: {}, verdictGroupe: null, verdictOK: null, cible: null,
   };
 }
 
@@ -145,20 +186,32 @@ function assignRound(G, cfg, R) {
     labImp = maj === 'malveillant' ? cfg.labelBienv : cfg.labelMalv;
   }
   const impIds = new Set(shuffle(act.map(j => j.id), R).slice(0, m));
+  const deck = G.deck;
+  let main = null, fake = null;
+  const sujets = cfg.imposteurRecoit === 'jumelle' ? sujetsJumeaux(deck) : [];
+  if (sujets.length) {
+    // Mode jumelle : même sujet, verdicts opposés. Les camps prennent le nom de leur pratique.
+    const sj = sujets[rnd(R, sujets.length)];
+    let vMaj = cfg.majoriteRecoit;
+    if (vMaj !== 'bonne' && vMaj !== 'mauvaise') vMaj = R() < 0.5 ? 'bonne' : 'mauvaise';
+    const vImp = vMaj === 'bonne' ? 'mauvaise' : 'bonne';
+    main = sj[vMaj][rnd(R, sj[vMaj].length)];
+    fake = sj[vImp][rnd(R, sj[vImp].length)];
+    labMaj = vMaj === 'bonne' ? cfg.labelBienv : cfg.labelMalv;
+    labImp = vImp === 'bonne' ? cfg.labelBienv : cfg.labelMalv;
+  } else main = deck.length ? deck[rnd(R, deck.length)] : null;
   act.forEach(j => { j.imposteur = impIds.has(j.id); j.camp = j.imposteur ? labImp : labMaj; });
   G.labels = { maj: labMaj, imp: labImp };
-  const deck = G.deck;
-  const main = deck.length ? deck[rnd(R, deck.length)] : null;
-  let fake = null;
-  if (main && cfg.imposteurRecoit !== 'rien') {
+  if (main && !fake && cfg.imposteurRecoit !== 'rien') {
     const autres = deck.filter(r => r.id !== main.id);
     if (autres.length) {
       let pool = autres;
-      if (cfg.imposteurRecoit === 'voisin') { const v = autres.filter(r => r.categorie === main.categorie); if (v.length) pool = v; }
+      if (cfg.imposteurRecoit === 'voisin' || cfg.imposteurRecoit === 'jumelle') { const v = autres.filter(r => r.categorie === main.categorie); if (v.length) pool = v; }
       fake = pool[rnd(R, pool.length)];
     }
   }
   act.forEach(j => { j.role = j.imposteur ? fake : main; });
+  G.cartes = { maj: main, imp: fake };
   G.contexte = (cfg.contexte && G.contexts.length) ? G.contexts[rnd(R, G.contexts.length)] : null;
 }
 
@@ -166,7 +219,13 @@ function checkWin(G, cfg) {
   const vivants = G.joueurs.filter(j => j.vivant);
   const impV = vivants.filter(j => j.imposteur).length;
   const autres = vivants.length - impV;
-  if (impV === 0) return { vainqueur: 'majorite', raison: 'Tous les imposteurs ont été démasqués.' };
+  if (impV === 0) {
+    if (cfg.verdictPourGagner && verdictActif(cfg) && G.verdictOK === false) {
+      const v = G.cartes.imp && G.cartes.imp.verdict;
+      return { vainqueur: 'imposteur', raison: 'Les imposteurs sont démasqués, mais le groupe s’est trompé de verdict' + (v ? ' : leur pratique était ' + (v === 'bonne' ? 'BONNE' : 'MAUVAISE') : '') + '.' };
+    }
+    return { vainqueur: 'majorite', raison: 'Tous les imposteurs ont été démasqués' + (verdictActif(cfg) && G.verdictOK ? ', avec le bon verdict sur leur pratique' : '') + '.' };
+  }
   if (cfg.victoireParite && impV >= autres) return { vainqueur: 'imposteur', raison: 'Les imposteurs sont aussi nombreux que les autres.' };
   return null;
 }
@@ -185,6 +244,7 @@ function startTour(G, cfg, R) {
   G.candidats = null; G.tie = null; G.revoteDone = false;
   G.votes = {}; G.votants = []; G.vIdx = 0; G.elims = []; G.devinetteFor = null;
   G.passage = 1; G.ordre = []; G.ordreIdx = 0;
+  G.verdicts = {}; G.verdictGroupe = null; G.verdictOK = null; G.cible = null;
   assignRound(G, cfg, R);
   G.log.push('— Tour ' + G.tour + ' —' + (G.contexte ? ' Contexte : ' + G.contexte.nom : ''));
   const w = checkWin(G, cfg);
@@ -233,6 +293,22 @@ function roundScores(G, cfg, votes, ids) {
   G.joueurs.forEach(j => { if (j.imposteur && j.vivant) j.score += cfg.ptsBluff; });
 }
 
+/* Verdict sur la pratique de l’imposteur : majorité des avis (individuel) ou avis du groupe (collectif). */
+function jugerVerdict(G, cfg) {
+  const vrai = G.cartes.imp && G.cartes.imp.verdict;
+  if (!verdictActif(cfg) || !vrai) { G.verdictOK = null; return; }
+  if (cfg.verdictMode === 'individuel') {
+    let b = 0, m = 0;
+    for (const v in G.verdicts) {
+      if (G.verdicts[v] === 'bonne') b++; else if (G.verdicts[v] === 'mauvaise') m++;
+      if (G.verdicts[v] === vrai) G.joueurs[Number(v)].score += cfg.ptsVerdict || 0;
+    }
+    G.verdictGroupe = b > m ? 'bonne' : m > b ? 'mauvaise' : null;
+  } else if (G.verdictGroupe === vrai) G.joueurs.forEach(j => { if (j.vivant && !j.imposteur) j.score += cfg.ptsVerdict || 0; });
+  G.verdictOK = G.verdictGroupe === vrai;
+  G.log.push('Verdict du groupe : ' + (G.verdictGroupe ? (G.verdictGroupe === 'bonne' ? 'bonne' : 'mauvaise') + ' pratique' : 'pas de majorité') + (G.verdictOK ? ' ✔ juste' : ' ✘ faux'));
+}
+
 function finishRound(G, cfg) {
   const w = checkWin(G, cfg);
   if (w) return endGame(G, cfg, w);
@@ -271,6 +347,11 @@ function dedSimuler(cfg, n, deck, contexts, R) {
       cands = res.tie; revoteDone = true;
     }
     G.votes = votes;
+    if (verdictActif(cfg)) {
+      const vv = () => (R() < 0.5 ? 'bonne' : 'mauvaise');
+      if (cfg.verdictMode === 'individuel') actifIds(G).forEach(v => { G.verdicts[v] = vv(); }); else G.verdictGroupe = vv();
+      jugerVerdict(G, cfg);
+    }
     applyElims(G, res.ids);
     roundScores(G, cfg, votes, res.ids);
     const impE = res.ids.filter(id => G.joueurs[id].imposteur);
@@ -353,6 +434,18 @@ function voteView(g) {
   const v = G.joueurs[G.votants[G.vIdx]];
   if (!v) return '';
   const cands = candidatsPour(G, cfg, v.id);
+  if (G.cible != null) {
+    const nomCible = G.cible === 'pass' ? 'vote blanc' : G.joueurs[G.cible].nom;
+    return `<div class="card"><h2>Verdict sur la pratique</h2>
+    <p class="help">Vote ${G.vIdx + 1} / ${G.votants.length} · ${esc(v.nom)} a choisi : <b>${esc(nomCible)}</b></p>
+    <div class="center"><h3>⚖️ ${esc(v.nom)}, selon toi, la pratique de l’imposteur est-elle bonne ou mauvaise ?</h3>
+      <p class="help">Pense à ta propre carte : l’imposteur a la pratique opposée sur le même sujet.</p>
+      <div class="choices">
+        <button class="btn green" data-a="g-verdict" data-v="bonne">✅ Bonne pratique</button>
+        <button class="btn red" data-a="g-verdict" data-v="mauvaise">❌ Mauvaise pratique</button>
+      </div>
+      <button class="btn ghost small" data-a="g-verdict" data-v="retour">← Changer mon vote</button></div></div>`;
+  }
   return `<div class="card"><h2>${G.revoteDone ? 'Second vote (ex-aequo)' : 'Vote d’élimination'}</h2>
     <p class="help">Vote ${G.vIdx + 1} / ${G.votants.length}</p>
     <div class="center"><h3>🗳️ ${esc(v.nom)}, à toi de voter</h3>
@@ -372,6 +465,41 @@ function egaliteView(g) {
     <button class="btn yellow big" data-a="g-revote">Second vote →</button></div>`;
 }
 
+function verdictGroupeView(g) {
+  return `<div class="card center pop"><div class="emo">⚖️</div><h2>Verdict du groupe</h2>
+    <p>Avant de dépouiller les votes, mettez-vous d’accord : la pratique de l’imposteur est-elle <b>bonne</b> ou <b>mauvaise</b> ?</p>
+    <p class="help">Indice : l’imposteur a une pratique sur le même sujet que la vôtre, mais de verdict opposé.</p>
+    <div class="choices">
+      <button class="btn green big" data-a="g-verdict-groupe" data-v="bonne">✅ Bonne pratique</button>
+      <button class="btn red big" data-a="g-verdict-groupe" data-v="mauvaise">❌ Mauvaise pratique</button>
+    </div></div>`;
+}
+
+function verdictResultHTML(g) {
+  const G = g.etat, cfg = g.cfg;
+  if (!verdictActif(cfg) || !G.cartes.imp || !G.cartes.imp.verdict) return '';
+  const vrai = G.cartes.imp.verdict;
+  let detail = '';
+  if (cfg.verdictMode === 'individuel') {
+    const b = Object.values(G.verdicts).filter(x => x === 'bonne').length, m = Object.values(G.verdicts).filter(x => x === 'mauvaise').length;
+    detail = `<p class="help">Avis : ${b} « bonne » · ${m} « mauvaise »</p>`;
+  }
+  return `<div class="info" style="text-align:center"><b>⚖️ Verdict du groupe : ${G.verdictGroupe ? esc(VERDICT_LAB[G.verdictGroupe]) : 'pas de majorité'}</b>
+    ${detail}<p>${G.verdictOK ? '✔ Juste !' : '✘ Faux.'} La pratique de l’imposteur était une <b>${vrai === 'bonne' ? 'bonne' : 'mauvaise'} pratique</b>.</p></div>`;
+}
+
+function revealPratiquesHTML(g) {
+  const G = g.etat, cfg = g.cfg, c = G.cartes;
+  if (!cfg.revelerPratiques || !c || !c.maj) return '';
+  const carte = (r, qui) => r ? `<div class="cell" style="text-align:left;padding:12px">
+      <small class="help">${qui}</small>
+      <div style="font-size:15px;margin:4px 0">${esc(r.icone)} <b>${esc(r.nom)}</b></div>
+      ${r.verdict ? `<span class="tag ${r.verdict === 'bonne' ? 'green' : 'red'}">${esc(VERDICT_LAB[r.verdict])}</span>` : ''}
+      ${r.info ? `<p style="font-weight:400;margin:8px 0 0">${esc(r.info)}</p>` : ''}</div>` : '';
+  return `<div style="text-align:left;margin-top:14px"><h3>📚 Les pratiques du tour${c.maj.categorie ? ' — ' + esc(c.maj.categorie) : ''}</h3>
+    <div class="grid2">${carte(c.maj, 'Carte de la majorité')}${c.imp ? carte(c.imp, 'Carte de l’imposteur') : '<div class="cell">L’imposteur n’avait pas de carte.</div>'}</div></div>`;
+}
+
 function resultatView(g) {
   const G = g.etat, cfg = g.cfg;
   const elimTxt = G.elims.length
@@ -383,7 +511,7 @@ function resultatView(g) {
     ? `<ul class="log" style="max-height:200px">${G.votants.map(vid => { const t = G.votes[vid];
         return `<li>${esc(G.joueurs[vid].nom)} → ${t === 'pass' || t == null ? 'vote blanc' : esc(G.joueurs[t].nom)}</li>`; }).join('')}</ul>` : '';
   return `<div class="card center pop"><h2>Résultat du vote</h2>
-    <div style="font-size:18px;margin:12px 0">${elimTxt}</div>${votesTxt}
+    <div style="font-size:18px;margin:12px 0">${elimTxt}</div>${votesTxt}${verdictResultHTML(g)}
     <button class="btn green big" data-a="g-continuer" style="margin-top:12px">${G.devinetteFor != null ? 'Dernière chance →' : 'Continuer →'}</button></div>`;
 }
 
@@ -396,7 +524,7 @@ function devinetteView(g) {
 }
 
 function suiteView(g) {
-  return `<div class="card center pop"><h2>Tour ${g.etat.tour} terminé</h2><p>Pas encore de vainqueur. On continue !</p>
+  return `<div class="card center pop"><h2>Tour ${g.etat.tour} terminé</h2><p>Pas encore de vainqueur. On continue !</p>${revealPratiquesHTML(g)}
     <button class="btn green big" data-a="g-tour-suivant">Tour suivant →</button></div>`;
 }
 
@@ -409,23 +537,29 @@ function finView(g) {
     <div class="grid2" style="text-align:left;margin-top:14px">
       <div><h3>Scores</h3>${scores.map((j, i) => `<div class="pl"><b>${i + 1}.</b><span class="av" style="background:${col(j.id)}">${esc(init(j.nom))}</span><span class="grow">${esc(j.nom)}</span><b>${j.score} pts</b></div>`).join('')}</div>
       <div><h3>Imposteurs du dernier tour</h3>${reveal.length ? reveal.map(j => `<div class="pl"><span class="av" style="background:${col(j.id)}">${esc(init(j.nom))}</span><span class="grow">${esc(j.nom)}</span><span class="tag red">${esc(j.camp)}</span></div>`).join('') : '<p class="help">Aucun.</p>'}</div>
-    </div>
+    </div>${revealPratiquesHTML(g)}
     <div class="row" style="justify-content:center;margin-top:16px"><button class="btn green" data-a="g-rejouer">Rejouer avec les mêmes joueurs</button></div></div>`;
 }
 
 function carteHTML(g, j) {
   const G = g.etat, cfg = g.cfg;
   let h = '';
+  const seSait = cfg.campVisibleSoi || cfg.imposteurSeSait !== false;
   if (cfg.campVisibleSoi) h += `<p class="camp">Votre camp : ${esc(j.camp)}</p>`;
-  if (j.imposteur && cfg.imposteursSeConnaissent) {
+  else if (seSait) h += `<p class="camp">${j.imposteur ? '🕵️ Vous êtes l’imposteur' : '👥 Vous faites partie de la majorité'}</p>`;
+  if (j.imposteur && cfg.imposteursSeConnaissent && seSait) {
     const autres = G.joueurs.filter(x => x.enJeu && x.imposteur && x.id !== j.id).map(x => x.nom);
     h += autres.length ? `<p>Vos complices : <b>${esc(autres.join(', '))}</b></p>` : '<p>Vous êtes seul(e) imposteur.</p>';
   }
   if (!j.role) h += `<div class="center"><div class="emo">🫥</div><h3>Aucune carte</h3><p>Bluffez ! Écoutez les indices et restez crédible.</p></div>`;
   else {
-    const infoOK = cfg.cartesInfo === 'tous' || (cfg.cartesInfo === 'majoritaire' && !j.imposteur);
-    h += `<div class="center"><div class="emo">${esc(j.role.icone)}</div><h3>${esc(j.role.nom)}</h3><small>${esc(j.role.categorie)}</small>
-      ${infoOK ? `<div class="info"><b>📇 Carte info</b><p>${esc(j.role.info)}</p></div>` : '<p class="help">Pas de carte info pour vous.</p>'}</div>`;
+    const cache = j.role.verdict && cfg.verdictVisible === false;
+    const infoOK = !cache && (cfg.cartesInfo === 'tous' || (cfg.cartesInfo === 'majoritaire' && !j.imposteur));
+    const vTxt = !j.role.verdict ? '' : cache
+      ? '<p><span class="tag yellow">❓ Bonne ou mauvaise pratique ? À vous de juger</span></p>'
+      : `<p><span class="tag ${j.role.verdict === 'bonne' ? 'green' : 'red'}">${esc(VERDICT_LAB[j.role.verdict])}</span></p>`;
+    h += `<div class="center"><div class="emo">${esc(j.role.icone)}</div><h3>${esc(j.role.nom)}</h3><small>${esc(j.role.categorie)}</small>${vTxt}
+      ${infoOK ? `<div class="info"><b>📇 Carte info</b><p>${esc(j.role.info)}</p></div>` : cache ? '<p class="help">L’explication sera révélée à la fin du tour.</p>' : '<p class="help">Pas de carte info pour vous.</p>'}</div>`;
   }
   return h;
 }
@@ -439,6 +573,16 @@ function dedAfter(g) {
   if (G.see != null) setTimeout(() => { const f = $('#seeFlip'); if (f) f.classList.add('show'); }, 250);
 }
 
+function enregistrerVote(g, cible) {
+  const G = g.etat, cfg = g.cfg;
+  G.votes[G.votants[G.vIdx]] = cible;
+  G.vIdx++;
+  if (G.vIdx < G.votants.length) return;
+  // Verdict collectif : une seule fois par tour, avant le dépouillement.
+  if (cfg.verdictMode === 'collectif' && !G.revoteDone && G.cartes.imp && G.cartes.imp.verdict) G.phase = 'verdict';
+  else depouille(g);
+}
+
 function startVote(G) { G.phase = 'vote'; G.votants = actifIds(G); G.vIdx = 0; G.votes = {}; }
 
 function depouille(g) {
@@ -446,6 +590,7 @@ function depouille(g) {
   const res = decideElims(countVotes(G.votes), cfg, Math.random, G.revoteDone);
   if (res.tie) { G.tie = res.tie; G.phase = 'egalite'; G.log.push('Égalité entre ' + res.tie.map(id => G.joueurs[id].nom).join(' et ') + '.'); return; }
   G.elims = res.ids;
+  jugerVerdict(G, cfg);
   applyElims(G, res.ids);
   roundScores(G, cfg, G.votes, res.ids);
   res.ids.forEach(id => { const j = G.joueurs[id]; G.log.push('Éliminé : ' + j.nom + (cfg.revelerCamp ? ' (' + j.camp + (j.imposteur ? ', imposteur' : '') + ')' : '')); });
@@ -468,6 +613,7 @@ const DED = {
   nbJoueurs: cfg => cfg.nbJoueurs,
 
   start(g, names) {
+    g.cfg = Object.assign(defaultsOf(DED), g.cfg);
     const deck = dedDeck(g), ctx = dedCtx(g);
     if (deck.length < 2) throw new Error('il faut au moins 2 cartes rôles dans l’onglet Contenu');
     const G = dedNewGame(g.cfg, names, deck, ctx);
@@ -478,7 +624,7 @@ const DED = {
   vue(g) {
     const G = g.etat;
     const pct = Math.min(100, (G.tour / g.cfg.nbTours) * 100);
-    const titres = { contexte: 'Carte contexte', roles: 'Distribution', indices: 'Indices', discussion: 'Discussion', vote: 'Vote', egalite: 'Égalité', resultat: 'Résultat', devinette: 'Dernière chance', suite: 'Fin du tour', fin: 'Partie terminée' };
+    const titres = { contexte: 'Carte contexte', roles: 'Distribution', indices: 'Indices', discussion: 'Discussion', vote: 'Vote', egalite: 'Égalité', verdict: 'Verdict', resultat: 'Résultat', devinette: 'Dernière chance', suite: 'Fin du tour', fin: 'Partie terminée' };
     let center;
     switch (G.phase) {
       case 'contexte': center = ctxView(g); break;
@@ -487,6 +633,7 @@ const DED = {
       case 'discussion': center = discussionView(g); break;
       case 'vote': center = voteView(g); break;
       case 'egalite': center = egaliteView(g); break;
+      case 'verdict': center = verdictGroupeView(g); break;
       case 'resultat': center = resultatView(g); break;
       case 'devinette': center = devinetteView(g); break;
       case 'suite': center = suiteView(g); break;
@@ -512,12 +659,24 @@ const DED = {
         break;
       case 'g-vote-start': startVote(G); break;
       case 'g-vote': {
-        const v = G.votants[G.vIdx]; const t = el.dataset.t;
-        G.votes[v] = t === 'pass' ? 'pass' : Number(t);
-        G.vIdx++;
-        if (G.vIdx >= G.votants.length) depouille(g);
+        const t = el.dataset.t;
+        const cible = t === 'pass' ? 'pass' : Number(t);
+        // Verdict individuel : demandé avec le premier vote (pas au second vote entre ex-aequo).
+        if (cfg.verdictMode === 'individuel' && !G.revoteDone && G.cartes.imp && G.cartes.imp.verdict) { G.cible = cible; break; }
+        enregistrerVote(g, cible);
         break;
       }
+      case 'g-verdict': {
+        const c = G.cible; G.cible = null;
+        if (el.dataset.v === 'retour' || c == null) break;
+        G.verdicts[G.votants[G.vIdx]] = el.dataset.v;
+        enregistrerVote(g, c);
+        break;
+      }
+      case 'g-verdict-groupe':
+        G.verdictGroupe = el.dataset.v;
+        depouille(g);
+        break;
       case 'g-revote':
         G.revoteDone = true; G.candidats = G.tie.slice(); G.tie = null;
         G.log.push('Second vote entre les ex-aequo.');
@@ -567,6 +726,8 @@ const DED = {
       ['Temps', (c.tempsIndice ? c.tempsIndice + ' s / indice' : 'indices illimités') + ' · ' + (c.tempsDiscussion ? c.tempsDiscussion + ' s de discussion' : 'discussion libre')],
       ['Vote', (c.votePasser ? 'vote blanc autorisé' : 'vote blanc interdit') + ' · égalité : ' + lab('egalite')],
       ['Devinette', c.devinette ? 'oui' : 'non'],
+      ['Carte de l’imposteur', lab('imposteurRecoit')],
+      ['Verdict bonne / mauvaise pratique', c.verdictMode && c.verdictMode !== 'aucun' ? lab('verdictMode') + (c.verdictPourGagner ? ' · obligatoire pour gagner' : '') + (c.verdictVisible === false ? ' · cartes sans verdict' : '') : 'non'],
       ['Si temps limite', lab('victoireTimeout')],
     ];
   },
@@ -574,6 +735,12 @@ const DED = {
   check(g) {
     const c = g.cfg, w = [];
     if (dedDeck(g).length < 2) w.push('Il faut au moins 2 cartes rôles (onglet Contenu).');
+    const jum = sujetsJumeaux(dedDeck(g)).length;
+    if (c.imposteurRecoit === 'jumelle' && !jum) w.push('Mode pratique jumelle : aucun sujet n’a à la fois une bonne et une mauvaise pratique (5e colonne des cartes rôles). L’imposteur recevra une carte voisine.');
+    if (verdictActif(c) && c.imposteurRecoit !== 'jumelle') w.push('Le verdict bonne / mauvaise pratique n’a de sens qu’en mode « pratique jumelle ».');
+    if (c.verdictPourGagner && !verdictActif(c)) w.push('« Verdict pour gagner » est activé, mais aucun verdict n’est demandé.');
+    if (c.imposteurRecoit === 'jumelle' && c.devinette) w.push('En mode pratique jumelle, la devinette est trop facile : l’imposteur connaît déjà le sujet.');
+    if (c.imposteurRecoit === 'jumelle' && c.verdictVisible === false && c.campVisibleSoi) w.push('Le camp affiché sur la carte trahit le verdict (bienveillant = bonne pratique) : désactivez « Le joueur voit son camp ».');
     if (c.repartition === 'fixe' && c.nbImposteurs * 2 >= c.nbJoueurs) w.push('Avec ce nombre d’imposteurs, les imposteurs sont majoritaires dès le départ.');
     if (c.repartition === 'majorite' && c.tailleMinorite * 2 >= c.nbJoueurs) w.push('La minorité est aussi grande que la majorité.');
     if (c.nbEliminations >= c.nbJoueurs - 1) w.push('Trop d’éliminations par tour.');
@@ -617,7 +784,7 @@ function dedSidebar(g) {
   if (cfg.carnet) h += `<div class="card"><h3>📒 Carnet de notes</h3>${G.joueurs.map(j => `
     <details style="margin-bottom:6px"><summary><b>${esc(j.nom)}</b></summary>
     <textarea data-field="note" data-id="${j.id}" rows="3" style="margin-top:6px">${esc(j.note)}</textarea></details>`).join('')}</div>`;
-  if (cfg.cartesInfo === 'tous') h += `<div class="card"><h3>📚 Fiches info</h3>${g.etat.deck.map(r => `
+  if (cfg.cartesInfo === 'tous' && !(cfg.verdictVisible === false && G.deck.some(r => r.verdict))) h += `<div class="card"><h3>📚 Fiches info</h3>${g.etat.deck.map(r => `
     <details style="margin-bottom:5px"><summary>${esc(r.icone)} ${esc(r.nom)}</summary><p>${esc(r.info)}</p></details>`).join('')}</div>`;
   h += `<div class="card"><h3>📜 Journal</h3><ul class="log">${G.log.slice(-30).reverse().map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
   return h;

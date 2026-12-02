@@ -5,14 +5,27 @@
    modifiable ensuite dans l’éditeur de règles.
    ===================================================================== */
 
+/* Réglages « bonnes / mauvaises pratiques » partagés par les jeux Imposteur Cyber */
+const CYBER_JUMELLE = {
+  imposteurRecoit: 'jumelle', majoriteRecoit: 'aleatoire',
+  verdictVisible: false, verdictMode: 'individuel', verdictPourGagner: true, revelerPratiques: true,
+  campVisibleSoi: false, imposteurSeSait: true, ptsVerdict: 1,
+};
+
 const PRESETS = [
 /* ---------- Déduction ---------- */
 { id: 'imposteur-cyber', moteur: 'deduction', icone: '🕵️', nom: 'Imposteur Cyber',
-  desc: 'Le jeu d’origine : cartes de cybersécurité, un ou plusieurs imposteurs à démasquer.', cfg: {} },
+  desc: 'Bonnes et mauvaises pratiques de cybersécurité : la majorité et l’imposteur ont deux pratiques proches sur le même sujet, l’une bonne, l’autre mauvaise. Trouvez l’imposteur… et jugez sa pratique.',
+  cfg: CYBER_JUMELLE,
+  fiche: {
+    description: 'À chaque tour, un sujet de cybersécurité est tiré (mots de passe, Wi-Fi public, sauvegardes…). La majorité reçoit une pratique, l’imposteur reçoit la pratique jumelle : même sujet, mais l’une est bonne et l’autre mauvaise. Personne ne sait si sa propre pratique est la bonne.',
+    deroulement: '1. Carte contexte. 2. Distribution secrète des pratiques. 3. Indices à tour de rôle. 4. Discussion : qui n’a pas la même pratique, et laquelle est la bonne ? 5. Vote : chacun désigne l’imposteur ET dit si sa pratique est bonne ou mauvaise. 6. Révélation des deux pratiques avec leur explication.',
+    objectif: 'La majorité gagne si elle démasque l’imposteur ET trouve si sa pratique est bonne ou mauvaise. Sinon, les imposteurs gagnent. Chaque verdict juste rapporte des points.',
+  } },
 { id: 'imposteur-express', moteur: 'deduction', icone: '⚡', nom: 'Imposteur Cyber express',
-  desc: 'Même jeu, en trois tours et sans longs temps de parole.', cfg: { nbTours: 3, passages: 1, tempsIndice: 15, tempsDiscussion: 60 } },
+  desc: 'Même jeu, en trois tours et sans longs temps de parole.', cfg: Object.assign({}, CYBER_JUMELLE, { nbTours: 3, passages: 1, tempsIndice: 15, tempsDiscussion: 60 }) },
 { id: 'chasse-bienveillant', moteur: 'deduction', icone: '🎯', nom: 'Chasse au bienveillant',
-  desc: 'La majorité est malveillante : le groupe cherche la personne bienveillante.', cfg: { repartition: 'majorite', campMajoritaire: 'malveillant' } },
+  desc: 'La majorité a la mauvaise pratique : le groupe cherche la personne qui a la bonne.', cfg: { repartition: 'majorite', campMajoritaire: 'malveillant', imposteurRecoit: 'jumelle', majoriteRecoit: 'mauvaise' } },
 { id: 'imposteur-strategique', moteur: 'deduction', icone: '♟️', nom: 'Imposteur stratégique',
   desc: 'Deux passages d’indices, devinette finale, pas de chrono : un jeu de réflexion.', cfg: { passages: 2, devinette: true, imposteurRecoit: 'rien', egalite: 'personne', ptsDevine: 4, tempsIndice: 0, tempsDiscussion: 0 } },
 { id: 'loup-garou-village', moteur: 'deduction', icone: '🐺', nom: 'Loup-garou du village',
