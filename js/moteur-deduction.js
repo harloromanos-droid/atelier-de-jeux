@@ -8,15 +8,17 @@
 const DED_SECTIONS = [
 { titre: 'Joueurs & tours', icone: '👥', items: [
   { k: 'nbJoueurs', t: 'num', min: 3, max: 12, def: 5, label: 'Nombre de joueurs', aide: 'Entre 3 et 12 joueurs autour de la table.' },
-  { k: 'nbTours', t: 'num', min: 1, max: 30, def: 5, label: 'Nombre maximum de tours', aide: 'Un tour = distribution des cartes + indices + discussion + vote.' },
+  { k: 'nbTours', t: 'num', min: 1, max: 30, def: 5, label: 'Nombre maximum de tours', aide: 'Un tour = distribution des cartes + indices + discussion + vote. Avec le maître du jeu tournant, le groupe le choisit au lancement de la partie.' },
+  { k: 'mjTournant', t: 'bool', def: false, label: 'Maître du jeu tournant (il ne joue pas la manche)', aide: 'Le premier MJ et le nombre de manches sont choisis au lancement. Le joueur à gauche du MJ donne le premier indice, puis on tourne dans le sens horaire ; à la manche suivante, ce joueur devient le MJ.' },
   { k: 'premierJoueur', t: 'sel', def: 'aleatoire', label: 'Premier joueur à donner un indice', opts: [['aleatoire', 'Tiré au sort'], ['fixe', 'Le premier de la liste']] },
   { k: 'victoireTimeout', t: 'sel', def: 'imposteur', label: 'Vainqueur si le temps limite est atteint', opts: [['imposteur', 'Les imposteurs'], ['majorite', 'Le camp majoritaire'], ['personne', 'Personne (égalité)']] },
 ]},
 { titre: 'Répartition des camps', icone: '🎭', items: [
-  { k: 'repartition', t: 'sel', def: 'majorite', label: 'Mode de répartition', aide: 'Fixe, aléatoire, ou majorité / minorité (la minorité est à démasquer).', opts: [['fixe', 'Nombre fixe'], ['aleatoire', 'Nombre aléatoire'], ['majorite', 'Majorité / minorité']] },
+  { k: 'repartition', t: 'sel', def: 'majorite', label: 'Mode de répartition', aide: 'Fixe, aléatoire, ou majorité / minorité (la minorité est à démasquer).', opts: [['fixe', 'Nombre fixe'], ['aleatoire', 'Nombre aléatoire'], ['majorite', 'Majorité / minorité'], ['seuil', '1 imposteur, 2 à partir d’un seuil']] },
   { k: 'nbImposteurs', t: 'num', min: 1, max: 11, def: 1, label: 'Mode fixe : nombre d’imposteurs' },
   { k: 'aleatoireMin', t: 'num', min: 1, max: 10, def: 1, label: 'Mode aléatoire : minimum' },
   { k: 'aleatoireMax', t: 'num', min: 1, max: 10, def: 2, label: 'Mode aléatoire : maximum' },
+  { k: 'seuilDeux', t: 'num', min: 3, max: 12, def: 8, label: 'Mode seuil : 2 imposteurs à partir de ce nombre de joueurs dans la manche' },
   { k: 'tailleMinorite', t: 'num', min: 1, max: 5, def: 1, label: 'Mode majorité : taille de la minorité' },
   { k: 'campMajoritaire', t: 'sel', def: 'aleatoire', label: 'Mode majorité : camp majoritaire', opts: [['aleatoire', 'Au hasard à chaque tour'], ['malveillant', 'Malveillant (chasse au bienveillant)'], ['bienveillant', 'Bienveillant (chasse au hacker)']] },
   { k: 'labelBienv', t: 'txt', def: 'Bienveillant', label: 'Nom du camp bienveillant' },
@@ -42,7 +44,7 @@ const DED_SECTIONS = [
 { titre: 'Indices', icone: '💬', items: [
   { k: 'passages', t: 'num', min: 1, max: 5, def: 1, label: 'Passages d’indices par tour' },
   { k: 'ordre', t: 'sel', def: 'aleatoire', label: 'Ordre de passage', opts: [['fixe', 'Toujours le même ordre'], ['aleatoire', 'Aléatoire à chaque passage'], ['inverse', 'Inversé'], ['alterne', 'Alterné']] },
-  { k: 'format', t: 'sel', def: 'mot', label: 'Format des indices', opts: [['mot', 'Un seul mot'], ['phrase', 'Une phrase courte'], ['libre', 'Libre']] },
+  { k: 'format', t: 'sel', def: 'mot', label: 'Format des indices', opts: [['mot', 'Un seul mot'], ['court', 'Un mot, une notion ou une idée courte (pas de phrase argumentée)'], ['phrase', 'Une phrase courte'], ['libre', 'Libre']] },
   { k: 'tempsIndice', t: 'num', min: 0, max: 180, def: 30, label: 'Secondes par indice (0 = illimité)' },
   { k: 'interdit', t: 'bool', def: true, label: 'Interdit de citer le nom de la carte' },
 ]},
@@ -55,18 +57,21 @@ const DED_SECTIONS = [
   { k: 'votesVisibles', t: 'sel', def: 'fin', label: 'Affichage des votes', opts: [['fin', 'Révélés à la fin du vote'], ['direct', 'Compteur en direct']] },
   { k: 'egalite', t: 'sel', def: 'revote', label: 'En cas d’égalité', opts: [['revote', 'Second vote entre les ex-aequo'], ['personne', 'Personne n’est éliminé'], ['aleatoire', 'Tirage au sort']] },
   { k: 'nbEliminations', t: 'num', min: 1, max: 3, def: 1, label: 'Éliminations par tour' },
+  { k: 'votesSelonImposteurs', t: 'bool', def: false, label: 'Chaque joueur vote pour autant de suspects qu’il y a d’imposteurs', aide: 'Les joueurs les plus votés sont désignés, autant que d’imposteurs dans la manche.' },
   { k: 'devinette', t: 'bool', def: false, label: 'L’imposteur éliminé peut deviner la carte pour gagner' },
 ]},
 { titre: 'Victoire', icone: '🏆', items: [
+  { k: 'elimination', t: 'bool', def: true, label: 'Les joueurs désignés au vote sont éliminés', aide: 'Désactivé : pas d’élimination, tout le monde rejoue chaque manche. On joue aux points : le vainqueur est celui qui a le plus de points à la fin des manches (ex æquo : tous vainqueurs).' },
   { k: 'victoireParite', t: 'bool', def: true, label: 'Les imposteurs gagnent s’ils sont aussi nombreux que les autres' },
 ]},
 { titre: 'Points', icone: '⭐', items: [
   { k: 'ptsMajorite', t: 'num', min: 0, max: 20, def: 2, label: 'Points par joueur du camp gagnant' },
   { k: 'ptsImposteur', t: 'num', min: 0, max: 20, def: 3, label: 'Points par imposteur quand les imposteurs gagnent' },
-  { k: 'ptsVoteJuste', t: 'num', min: 0, max: 20, def: 1, label: 'Points pour avoir voté un imposteur éliminé' },
-  { k: 'ptsBluff', t: 'num', min: 0, max: 20, def: 1, label: 'Points par imposteur qui échappe à un vote' },
+  { k: 'ptsVoteJuste', t: 'num', min: 0, max: 20, def: 1, label: 'Points pour avoir voté pour un imposteur éliminé ou désigné' },
+  { k: 'ptsBluff', t: 'num', min: 0, max: 20, def: 1, label: 'Points par imposteur qui échappe au vote (non désigné)' },
   { k: 'ptsDevine', t: 'num', min: 0, max: 20, def: 2, label: 'Points bonus si l’imposteur devine la carte' },
-  { k: 'ptsVerdict', t: 'num', min: 0, max: 20, def: 1, label: 'Points pour un verdict juste (bonne / mauvaise pratique)' },
+  { k: 'ptsVerdict', t: 'num', min: 0, max: 20, def: 1, label: 'Avec élimination : points pour un verdict juste (bonne / mauvaise pratique)' },
+  { k: 'ptsVoteVerdict', t: 'num', min: 0, max: 20, def: 2, label: 'Sans élimination : points pour avoir voté pour un imposteur désigné ET donné le bon verdict (au lieu des points du vote juste)' },
 ]},
 ];
 
@@ -178,7 +183,24 @@ const verdictActif = cfg => cfg.verdictMode === 'individuel' || cfg.verdictMode 
 function dedCtx(g) { return lines(g.contenu.contextes).map((l, i) => { const [icone, nom, desc] = parts(l, 3); return { id: 'c' + i, icone: icone || '📍', nom: nom || ('Contexte ' + (i + 1)), desc }; }); }
 
 /* ---------- Moteur : logique pure (partagée avec la simulation) ---------- */
-const actifIds = G => G.joueurs.filter(j => j.vivant).map(j => j.id);
+const actifIds = G => G.joueurs.filter(j => j.vivant && j.enJeu !== false).map(j => j.id);
+const sansElim = cfg => cfg.elimination === false;
+const nbManches = (G, cfg) => G.nbManches || cfg.nbTours;
+const imposteursEnJeu = G => G.joueurs.filter(j => j.enJeu && j.imposteur);
+/* Nombre de joueurs à désigner par ce vote (moins ceux déjà désignés avant un second vote) */
+function slotsVote(G, cfg) {
+  const n = cfg.votesSelonImposteurs ? Math.max(1, imposteursEnJeu(G).length) : cfg.nbEliminations;
+  return Math.max(0, n - (G.revoteDone ? (G.fixes || []).length : 0));
+}
+/* Nombre de suspects que chaque votant désigne */
+const choixParVotant = (G, cfg) => cfg.votesSelonImposteurs ? Math.max(1, slotsVote(G, cfg)) : 1;
+const cibles = t => [].concat(t).filter(x => x !== 'pass' && x != null).map(Number);
+/* Maître du jeu suivant : le joueur à sa gauche (suivant dans la liste) encore en jeu */
+function mjSuivant(G) {
+  const n = G.joueurs.length;
+  for (let k = 1; k <= n; k++) { const id = (G.mj + k) % n; if (G.joueurs[id].vivant) return id; }
+  return G.mj;
+}
 
 function dedNewGame(cfg, names, deck, contexts) {
   return {
@@ -188,15 +210,18 @@ function dedNewGame(cfg, names, deck, contexts) {
     votants: [], vIdx: 0, votes: {}, candidats: null, tie: null, revoteDone: false,
     elims: [], devinetteFor: null, log: [], see: null,
     cartes: { maj: null, imp: null }, verdicts: {}, verdictGroupe: null, verdictOK: null, cible: null,
+    mj: null, nbManches: cfg.nbTours, fixes: [], votes1: null, selection: [], gains: {}, winners: [],
+    stats: { manches: 0, imposteurs: 0, reperes: 0 },
   };
 }
 
 function assignRound(G, cfg, R) {
-  const act = G.joueurs.filter(j => j.vivant), a = act.length;
-  G.joueurs.forEach(j => { j.enJeu = j.vivant; j.imposteur = false; j.vu = false; });
+  const act = G.joueurs.filter(j => j.vivant && j.id !== G.mj), a = act.length;
+  G.joueurs.forEach(j => { j.enJeu = j.vivant && j.id !== G.mj; j.imposteur = false; j.vu = false; });
   const maxImp = Math.max(1, a - 1);
   let m, labImp = cfg.labelMalv, labMaj = cfg.labelBienv;
   if (cfg.repartition === 'fixe') m = Math.min(cfg.nbImposteurs, maxImp);
+  else if (cfg.repartition === 'seuil') m = Math.min(a >= cfg.seuilDeux ? 2 : 1, maxImp);
   else if (cfg.repartition === 'aleatoire') {
     const lo = Math.min(cfg.aleatoireMin, maxImp), hi = Math.max(lo, Math.min(cfg.aleatoireMax, maxImp));
     m = lo + rnd(R, hi - lo + 1);
@@ -238,6 +263,7 @@ function assignRound(G, cfg, R) {
 }
 
 function checkWin(G, cfg) {
+  if (sansElim(cfg)) return null; // sans élimination : on joue aux points jusqu’à la dernière manche
   const vivants = G.joueurs.filter(j => j.vivant);
   const impV = vivants.filter(j => j.imposteur).length;
   const autres = vivants.length - impV;
@@ -254,6 +280,16 @@ function checkWin(G, cfg) {
 
 function endGame(G, cfg, w) {
   G.fini = true; G.phase = 'fin';
+  if (sansElim(cfg)) {
+    // Le vainqueur est celui qui a le plus de points ; les ex æquo sont tous vainqueurs.
+    const max = Math.max(...G.joueurs.map(j => j.score));
+    G.winners = G.joueurs.filter(j => j.score === max).map(j => j.id);
+    G.winner = 'points';
+    const noms = G.winners.map(id => G.joueurs[id].nom).join(', ');
+    G.raison = (G.winners.length > 1 ? 'Ex æquo avec ' : 'Avec ') + max + ' point' + (max > 1 ? 's' : '') + '.';
+    G.log.push('Fin de partie : ' + (G.winners.length > 1 ? 'vainqueurs ex æquo : ' : 'vainqueur : ') + noms);
+    return;
+  }
   G.winner = w ? w.vainqueur : null;
   G.raison = w ? w.raison : '';
   if (G.winner === 'majorite') G.joueurs.forEach(j => { if (j.enJeu && !j.imposteur) j.score += cfg.ptsMajorite; });
@@ -263,12 +299,14 @@ function endGame(G, cfg, w) {
 
 function startTour(G, cfg, R) {
   G.tour++;
+  if (cfg.mjTournant && G.mj != null && G.tour > 1) G.mj = mjSuivant(G);
+  G.fixes = []; G.votes1 = null; G.selection = []; G.gains = {};
   G.candidats = null; G.tie = null; G.revoteDone = false;
   G.votes = {}; G.votants = []; G.vIdx = 0; G.elims = []; G.devinetteFor = null;
   G.passage = 1; G.ordre = []; G.ordreIdx = 0;
   G.verdicts = {}; G.verdictGroupe = null; G.verdictOK = null; G.cible = null;
   assignRound(G, cfg, R);
-  G.log.push('— Tour ' + G.tour + ' —' + (G.contexte ? ' Contexte : ' + G.contexte.nom : ''));
+  G.log.push('— Tour ' + G.tour + ' —' + (G.mj != null ? ' MJ : ' + G.joueurs[G.mj].nom + '.' : '') + (G.contexte ? ' Contexte : ' + G.contexte.nom : ''));
   const w = checkWin(G, cfg);
   if (w) return endGame(G, cfg, w);
   G.phase = G.contexte ? 'contexte' : 'roles';
@@ -276,6 +314,11 @@ function startTour(G, cfg, R) {
 
 function ordreFor(G, cfg, p, R) {
   let o = actifIds(G);
+  if (cfg.mjTournant && G.mj != null) {
+    // Le joueur à gauche du MJ commence, puis sens horaire (ordre de la liste).
+    const n = G.joueurs.length;
+    return Array.from({ length: n - 1 }, (_, k) => (G.mj + 1 + k) % n).filter(id => o.includes(id));
+  }
   if (cfg.ordre === 'inverse' || (cfg.ordre === 'alterne' && p % 2 === 0)) o = o.slice().reverse();
   else if (cfg.ordre === 'aleatoire') o = shuffle(o, R);
   if (p === 1 && cfg.premierJoueur === 'aleatoire' && o.length) { const k = rnd(R, o.length); o = o.slice(k).concat(o.slice(0, k)); }
@@ -284,14 +327,14 @@ function ordreFor(G, cfg, p, R) {
 
 function countVotes(votes) {
   const c = {};
-  for (const v in votes) { const t = votes[v]; if (t === 'pass' || t == null) continue; c[t] = (c[t] || 0) + 1; }
+  for (const v in votes) cibles(votes[v]).forEach(t => { c[t] = (c[t] || 0) + 1; });
   return c;
 }
 
-function decideElims(counts, cfg, R, revoteDone) {
+function decideElims(counts, cfg, R, revoteDone, nb = cfg.nbEliminations) {
   let ents = Object.keys(counts).map(k => [Number(k), counts[k]]);
   const ids = [];
-  for (let p = 0; p < cfg.nbEliminations && ents.length; p++) {
+  for (let p = 0; p < nb && ents.length; p++) {
     ents.sort((a, b) => b[1] - a[1]);
     const top = ents[0][1];
     const tied = ents.filter(e => e[1] === top).map(e => e[0]);
@@ -311,8 +354,29 @@ function applyElims(G, ids) { ids.forEach(id => { const j = G.joueurs[id]; j.viv
 
 function roundScores(G, cfg, votes, ids) {
   const elimImp = new Set(ids.filter(id => G.joueurs[id].imposteur));
-  for (const v in votes) { const t = votes[v]; if (t !== 'pass' && elimImp.has(Number(t))) G.joueurs[Number(v)].score += cfg.ptsVoteJuste; }
+  for (const v in votes) cibles(votes[v]).forEach(t => { if (elimImp.has(t)) G.joueurs[Number(v)].score += cfg.ptsVoteJuste; });
   G.joueurs.forEach(j => { if (j.imposteur && j.vivant) j.score += cfg.ptsBluff; });
+}
+
+/* Sans élimination : points de la manche.
+   Imposteur non désigné : ptsBluff. Imposteur désigné : 0, et chaque joueur de la majorité
+   qui a voté pour lui marque ptsVoteJuste, ou ptsVoteVerdict s’il a aussi donné le bon verdict. */
+function scoresPoints(G, cfg, ids) {
+  const des = new Set(ids), fixes = new Set(G.fixes || []);
+  const vrai = G.cartes.imp && G.cartes.imp.verdict;
+  G.gains = {};
+  const add = (id, p) => { if (!p) return; G.joueurs[id].score += p; G.gains[id] = (G.gains[id] || 0) + p; };
+  imposteursEnJeu(G).forEach(j => { if (!des.has(j.id)) add(j.id, cfg.ptsBluff); });
+  ids.filter(id => G.joueurs[id].imposteur).forEach(imp => {
+    // On compte le vote qui a désigné cet imposteur : le second vote s’il y en a eu un pour lui.
+    const src = (G.revoteDone && !fixes.has(imp)) ? G.votes : (G.votes1 || G.votes);
+    for (const v in src) {
+      if (G.joueurs[Number(v)].imposteur || !cibles(src[v]).includes(imp)) continue;
+      const bonVerdict = verdictActif(cfg) && vrai && G.verdicts[v] === vrai;
+      add(Number(v), bonVerdict ? cfg.ptsVoteVerdict : cfg.ptsVoteJuste);
+    }
+  });
+  G.stats.manches++; G.stats.imposteurs += imposteursEnJeu(G).length; G.stats.reperes += ids.filter(id => G.joueurs[id].imposteur).length;
 }
 
 /* Verdict sur la pratique de l’imposteur : majorité des avis (individuel) ou avis du groupe (collectif). */
@@ -323,10 +387,10 @@ function jugerVerdict(G, cfg) {
     let b = 0, m = 0;
     for (const v in G.verdicts) {
       if (G.verdicts[v] === 'bonne') b++; else if (G.verdicts[v] === 'mauvaise') m++;
-      if (G.verdicts[v] === vrai) G.joueurs[Number(v)].score += cfg.ptsVerdict || 0;
+      if (G.verdicts[v] === vrai && !sansElim(cfg)) G.joueurs[Number(v)].score += cfg.ptsVerdict || 0;
     }
     G.verdictGroupe = b > m ? 'bonne' : m > b ? 'mauvaise' : null;
-  } else if (G.verdictGroupe === vrai) G.joueurs.forEach(j => { if (j.vivant && !j.imposteur) j.score += cfg.ptsVerdict || 0; });
+  } else if (G.verdictGroupe === vrai && !sansElim(cfg)) G.joueurs.forEach(j => { if (j.vivant && !j.imposteur) j.score += cfg.ptsVerdict || 0; });
   G.verdictOK = G.verdictGroupe === vrai;
   G.log.push('Verdict du groupe : ' + (G.verdictGroupe ? (G.verdictGroupe === 'bonne' ? 'bonne' : 'mauvaise') + ' pratique' : 'pas de majorité') + (G.verdictOK ? ' ✔ juste' : ' ✘ faux'));
 }
@@ -334,7 +398,8 @@ function jugerVerdict(G, cfg) {
 function finishRound(G, cfg) {
   const w = checkWin(G, cfg);
   if (w) return endGame(G, cfg, w);
-  if (G.tour >= cfg.nbTours) return endGame(G, cfg, { vainqueur: cfg.victoireTimeout === 'personne' ? null : cfg.victoireTimeout, raison: 'Le nombre maximum de tours est atteint.' });
+  if (sansElim(cfg) && G.tour >= nbManches(G, cfg)) return endGame(G, cfg, null);
+  if (G.tour >= nbManches(G, cfg)) return endGame(G, cfg, { vainqueur: cfg.victoireTimeout === 'personne' ? null : cfg.victoireTimeout, raison: 'Le nombre maximum de tours est atteint.' });
   G.phase = 'suite';
 }
 
@@ -352,31 +417,33 @@ function devinette(G, cfg, imp, roleId) {
 
 function dedSimuler(cfg, n, deck, contexts, R) {
   const G = dedNewGame(cfg, Array.from({ length: n }, (_, i) => 'J' + (i + 1)), deck, contexts);
+  if (cfg.mjTournant) G.mj = rnd(R, n);
   let guard = 0;
   startTour(G, cfg, R);
   while (!G.fini && guard++ < 80) {
-    let cands = null, revoteDone = false, res = null, votes = {};
+    let res = null, votes = {};
     for (let essai = 0; essai < 2; essai++) {
       votes = {};
-      const act = actifIds(G);
-      act.forEach(v => {
-        const liste = (cands || act).filter(id => id !== v || cfg.votePeutSoi);
-        if (!liste.length || (cfg.votePasser && R() < 0.15)) votes[v] = 'pass';
-        else votes[v] = liste[rnd(R, liste.length)];
+      actifIds(G).forEach(v => {
+        const liste = candidatsPour(G, cfg, v);
+        const k = Math.min(choixParVotant(G, cfg), liste.length);
+        if (!k || (cfg.votePasser && R() < 0.15)) votes[v] = 'pass';
+        else { const pick = shuffle(liste, R).slice(0, k); votes[v] = k === 1 ? pick[0] : pick; }
       });
-      res = decideElims(countVotes(votes), cfg, R, revoteDone);
+      res = decideElims(countVotes(votes), cfg, R, G.revoteDone, slotsVote(G, cfg));
       if (!res.tie) break;
-      cands = res.tie; revoteDone = true;
+      G.fixes = res.ids; G.votes1 = votes; G.revoteDone = true; G.candidats = res.tie;
     }
-    G.votes = votes;
+    const ids = (G.revoteDone ? G.fixes : []).concat(res.ids);
+    G.votes = votes; G.elims = ids;
     if (verdictActif(cfg)) {
       const vv = () => (R() < 0.5 ? 'bonne' : 'mauvaise');
       if (cfg.verdictMode === 'individuel') actifIds(G).forEach(v => { G.verdicts[v] = vv(); }); else G.verdictGroupe = vv();
       jugerVerdict(G, cfg);
     }
-    applyElims(G, res.ids);
-    roundScores(G, cfg, votes, res.ids);
-    const impE = res.ids.filter(id => G.joueurs[id].imposteur);
+    if (sansElim(cfg)) scoresPoints(G, cfg, ids);
+    else { applyElims(G, ids); roundScores(G, cfg, votes, ids); }
+    const impE = ids.filter(id => G.joueurs[id].imposteur);
     if (cfg.devinette && impE.length) {
       const imp = G.joueurs[impE[0]];
       const guess = (imp.role && R() < 1 / Math.max(1, deck.length)) ? imp.role.id : 'faux';
@@ -392,9 +459,22 @@ function dedSimuler(cfg, n, deck, contexts, R) {
 // (stopTick / startChrono / chronoHTML sont définis dans js/core.js)
 
 /* ---------- Vues ---------- */
+function prepView(g) {
+  const G = g.etat;
+  return `<div class="card"><h2>Préparation de la partie</h2>
+    <label class="rl"><span><b>Nombre de manches</b><br><small class="help">Choisi par le groupe avant de commencer.</small></span>
+      <input type="number" min="1" max="30" value="${G.nbManches}" data-field="manches"></label>
+    <h3 style="margin-top:14px">Premier maître du jeu</h3>
+    <p class="help">Le dernier à avoir changé son mot de passe. Il ne joue pas la première manche.</p>
+    <div class="choices" style="justify-content:flex-start">${G.joueurs.map(j => `<button class="btn ${G.mj === j.id ? 'purple' : 'ghost'}" data-a="g-prep-mj" data-id="${j.id}">${esc(j.nom)}</button>`).join('')}</div>
+    <button class="btn green big" data-a="g-prep-go" ${G.mj == null ? 'disabled' : ''}>Commencer la partie →</button></div>`;
+}
+
+const mjBandeau = G => G.mj != null ? `<p class="center"><span class="tag yellow">🎙️ Maître du jeu de cette manche : ${esc(G.joueurs[G.mj].nom)} (il ne joue pas)</span></p>` : '';
+
 function ctxView(g) {
   const G = g.etat, c = G.contexte;
-  return `<div class="card center pop"><h2>Carte contexte — tour ${G.tour}</h2>
+  return `<div class="card center pop"><h2>Carte contexte — tour ${G.tour}</h2>${mjBandeau(G)}
     ${c ? `<div class="flip" id="ctx"><div class="flip-in"><div class="face back">❔</div><div class="face front"><div class="emo">${c.icone}</div><h3>${esc(c.nom)}</h3><p>${esc(c.desc)}</p></div></div></div>` : '<p>Aucune carte contexte pour ce tour.</p>'}
     <p class="help">Lisez le contexte à voix haute, puis distribuez les cartes.</p>
     <button class="btn green big" data-a="g-distribuer">Distribuer les cartes →</button></div>`;
@@ -402,9 +482,9 @@ function ctxView(g) {
 
 function rolesView(g) {
   const G = g.etat;
-  const vivants = G.joueurs.filter(j => j.vivant);
+  const vivants = G.joueurs.filter(j => j.vivant && j.enJeu);
   const tous = vivants.every(j => j.vu);
-  return `<div class="card"><h2>Distribution des cartes</h2>
+  return `<div class="card"><h2>Distribution des cartes</h2>${mjBandeau(G)}
     <p class="help">Chaque joueur clique sur son nom, regarde sa carte en secret, puis la cache. Ne montrez l’écran à personne.</p>
     <div class="pgrid" style="margin-top:12px">${vivants.map(j => `
       <button class="pbtn ${j.vu ? 'seen' : ''}" data-a="see" data-id="${j.id}">
@@ -417,7 +497,7 @@ function rolesView(g) {
 function indicesView(g) {
   const G = g.etat, cfg = g.cfg;
   const cur = G.joueurs[G.ordre[G.ordreIdx]];
-  const FORMAT = { mot: 'Un seul mot', phrase: 'Une phrase courte', libre: 'Libre' };
+  const FORMAT = { mot: 'Un seul mot', court: 'Un mot, une notion ou une idée courte (pas de phrase argumentée)', phrase: 'Une phrase courte', libre: 'Libre' };
   return `<div class="card"><h2>Indices — passage ${G.passage} / ${cfg.passages}</h2>
     <p class="help">Format : <b>${FORMAT[cfg.format]}</b>${cfg.interdit ? ' · Interdit de citer le nom de la carte' : ''}</p>
     ${chronoHTML(cfg.tempsIndice)}
@@ -457,7 +537,7 @@ function voteView(g) {
   if (!v) return '';
   const cands = candidatsPour(G, cfg, v.id);
   if (G.cible != null) {
-    const nomCible = G.cible === 'pass' ? 'vote blanc' : G.joueurs[G.cible].nom;
+    const nomCible = G.cible === 'pass' ? 'vote blanc' : cibles(G.cible).map(id => G.joueurs[id].nom).join(' et ');
     return `<div class="card"><h2>Verdict sur la pratique</h2>
     <p class="help">Vote ${G.vIdx + 1} / ${G.votants.length} · ${esc(v.nom)} a choisi : <b>${esc(nomCible)}</b></p>
     <div class="center"><h3>⚖️ ${esc(v.nom)}, selon toi, la pratique de l’imposteur est-elle bonne ou mauvaise ?</h3>
@@ -468,7 +548,19 @@ function voteView(g) {
       </div>
       <button class="btn ghost small" data-a="g-verdict" data-v="retour">← Changer mon vote</button></div></div>`;
   }
-  return `<div class="card"><h2>${G.revoteDone ? 'Second vote (ex-aequo)' : 'Vote d’élimination'}</h2>
+  const k = Math.min(choixParVotant(G, cfg), cands.length);
+  if (k > 1) {
+    const sel = G.selection || [];
+    return `<div class="card"><h2>${G.revoteDone ? 'Second vote (ex-aequo)' : 'Vote'}</h2>
+    <p class="help">Vote ${G.vIdx + 1} / ${G.votants.length}</p>
+    <div class="center"><h3>🗳️ ${esc(v.nom)}, choisis ${k} suspects</h3>
+      <p class="help">Passez l’écran : les autres ne doivent pas voir votre choix. (${sel.length} / ${k} choisis)</p>
+      <div class="choices">${cands.map(id => `<button class="btn ${sel.includes(id) ? 'purple' : 'blue'}" data-a="g-select" data-t="${id}">${sel.includes(id) ? '✔ ' : ''}${esc(G.joueurs[id].nom)}</button>`).join('')}</div>
+      <div class="choices"><button class="btn green" data-a="g-vote-multi" ${sel.length === k ? '' : 'disabled'}>Valider mon vote</button>
+      ${cfg.votePasser ? '<button class="btn ghost" data-a="g-vote" data-t="pass">Vote blanc</button>' : ''}</div></div>
+    ${cfg.votesVisibles === 'direct' ? tallyHTML(g) : ''}</div>`;
+  }
+  return `<div class="card"><h2>${G.revoteDone ? 'Second vote (ex-aequo)' : sansElim(cfg) ? 'Vote' : 'Vote d’élimination'}</h2>
     <p class="help">Vote ${G.vIdx + 1} / ${G.votants.length}</p>
     <div class="center"><h3>🗳️ ${esc(v.nom)}, à toi de voter</h3>
       <p class="help">Passez l’écran : les autres ne doivent pas voir votre choix.</p>
@@ -522,6 +614,18 @@ function revealPratiquesHTML(g) {
     <div class="grid2">${carte(c.maj, 'Carte de la majorité')}${c.imp ? carte(c.imp, 'Carte de l’imposteur') : '<div class="cell">L’imposteur n’avait pas de carte.</div>'}</div></div>`;
 }
 
+function resultatPointsHTML(g) {
+  const G = g.etat;
+  const des = G.elims.length
+    ? G.elims.map(id => { const j = G.joueurs[id]; return `<div><b>${esc(j.nom)}</b> est désigné(e) — ${j.imposteur ? '<span class="tag red">imposteur repéré</span>' : '<span class="tag">pas l’imposteur</span>'}</div>`; }).join('')
+    : '<div><b>Personne</b> n’est désigné(e) : égalité après le second vote.</div>';
+  const imps = imposteursEnJeu(G).map(j => `<b>${esc(j.nom)}</b>${G.elims.includes(j.id) ? ' (repéré)' : ' (pas repéré)'}`).join(', ');
+  const gains = G.joueurs.filter(j => G.gains[j.id]).map(j => `<li>${esc(j.nom)} : +${G.gains[j.id]}</li>`).join('');
+  return `<div style="font-size:18px;margin:12px 0">${des}</div>
+    <p>${imposteursEnJeu(G).length > 1 ? 'Les imposteurs étaient' : 'L’imposteur était'} : ${imps}</p>
+    <div class="info"><b>⭐ Points de la manche</b>${gains ? `<ul style="margin:6px 0 0">${gains}</ul>` : '<p>Personne ne marque de point.</p>'}</div>`;
+}
+
 function resultatView(g) {
   const G = g.etat, cfg = g.cfg;
   const elimTxt = G.elims.length
@@ -531,9 +635,9 @@ function resultatView(g) {
     : '<div><b>Personne</b> n’est éliminé(e) ce tour.</div>';
   const votesTxt = cfg.votesVisibles === 'fin'
     ? `<ul class="log" style="max-height:200px">${G.votants.map(vid => { const t = G.votes[vid];
-        return `<li>${esc(G.joueurs[vid].nom)} → ${t === 'pass' || t == null ? 'vote blanc' : esc(G.joueurs[t].nom)}</li>`; }).join('')}</ul>` : '';
+        return `<li>${esc(G.joueurs[vid].nom)} → ${cibles(t).length ? esc(cibles(t).map(id => G.joueurs[id].nom).join(' et ')) : 'vote blanc'}</li>`; }).join('')}</ul>` : '';
   return `<div class="card center pop"><h2>Résultat du vote</h2>
-    <div style="font-size:18px;margin:12px 0">${elimTxt}</div>${votesTxt}${verdictResultHTML(g)}
+    ${sansElim(cfg) ? resultatPointsHTML(g) : `<div style="font-size:18px;margin:12px 0">${elimTxt}</div>`}${votesTxt}${verdictResultHTML(g)}
     <button class="btn green big" data-a="g-continuer" style="margin-top:12px">${G.devinetteFor != null ? 'Dernière chance →' : 'Continuer →'}</button></div>`;
 }
 
@@ -546,13 +650,17 @@ function devinetteView(g) {
 }
 
 function suiteView(g) {
-  return `<div class="card center pop"><h2>Tour ${g.etat.tour} terminé</h2><p>Pas encore de vainqueur. On continue !</p>${revealPratiquesHTML(g)}
+  const G = g.etat;
+  const prochain = (g.cfg.mjTournant && G.mj != null) ? `<p><span class="tag yellow">🎙️ Prochain maître du jeu : ${esc(G.joueurs[mjSuivant(G)].nom)}</span></p>` : '';
+  return `<div class="card center pop"><h2>Tour ${G.tour} terminé</h2><p>${sansElim(g.cfg) ? 'Manche ' + G.tour + ' sur ' + nbManches(G, g.cfg) + '.' : 'Pas encore de vainqueur. On continue !'}</p>${prochain}${revealPratiquesHTML(g)}
     <button class="btn green big" data-a="g-tour-suivant">Tour suivant →</button></div>`;
 }
 
 function finView(g) {
   const G = g.etat;
-  const titre = G.winner === 'majorite' ? '🎉 Le camp majoritaire gagne !' : G.winner === 'imposteur' ? '🕵️ Les imposteurs gagnent !' : '🤝 Match nul';
+  const nomsV = (G.winners || []).map(id => G.joueurs[id].nom).join(', ');
+  const titre = G.winner === 'points' ? ((G.winners.length > 1 ? '🏆 Vainqueurs ex æquo : ' : '🏆 Vainqueur : ') + esc(nomsV))
+    : G.winner === 'majorite' ? '🎉 Le camp majoritaire gagne !' : G.winner === 'imposteur' ? '🕵️ Les imposteurs gagnent !' : '🤝 Match nul';
   const scores = G.joueurs.slice().sort((a, b) => b.score - a.score);
   const reveal = G.joueurs.filter(j => j.enJeu && j.imposteur);
   return `<div class="card center pop"><div class="emo bounce">🏆</div><h2>${titre}</h2><p>${esc(G.raison)}</p>
@@ -609,15 +717,25 @@ function startVote(G) { G.phase = 'vote'; G.votants = actifIds(G); G.vIdx = 0; G
 
 function depouille(g) {
   const G = g.etat, cfg = g.cfg;
-  const res = decideElims(countVotes(G.votes), cfg, Math.random, G.revoteDone);
-  if (res.tie) { G.tie = res.tie; G.phase = 'egalite'; G.log.push('Égalité entre ' + res.tie.map(id => G.joueurs[id].nom).join(' et ') + '.'); return; }
-  G.elims = res.ids;
+  const res = decideElims(countVotes(G.votes), cfg, Math.random, G.revoteDone, slotsVote(G, cfg));
+  if (res.tie) {
+    G.fixes = res.ids; G.votes1 = G.votes;
+    G.tie = res.tie; G.phase = 'egalite'; G.log.push('Égalité entre ' + res.tie.map(id => G.joueurs[id].nom).join(' et ') + '.'); return;
+  }
+  const ids = (G.revoteDone ? (G.fixes || []) : []).concat(res.ids);
+  G.elims = ids;
   jugerVerdict(G, cfg);
-  applyElims(G, res.ids);
-  roundScores(G, cfg, G.votes, res.ids);
-  res.ids.forEach(id => { const j = G.joueurs[id]; G.log.push('Éliminé : ' + j.nom + (cfg.revelerCamp ? ' (' + j.camp + (j.imposteur ? ', imposteur' : '') + ')' : '')); });
-  if (!res.ids.length) G.log.push('Aucune élimination ce tour.');
-  const impE = res.ids.filter(id => G.joueurs[id].imposteur);
+  if (sansElim(cfg)) {
+    scoresPoints(G, cfg, ids);
+    ids.forEach(id => { const j = G.joueurs[id]; G.log.push('Désigné : ' + j.nom + (j.imposteur ? ' (imposteur repéré)' : ' (pas l’imposteur)')); });
+    if (!ids.length) G.log.push('Personne n’est désigné ce tour.');
+  } else {
+    applyElims(G, ids);
+    roundScores(G, cfg, G.votes, ids);
+    ids.forEach(id => { const j = G.joueurs[id]; G.log.push('Éliminé : ' + j.nom + (cfg.revelerCamp ? ' (' + j.camp + (j.imposteur ? ', imposteur' : '') + ')' : '')); });
+    if (!ids.length) G.log.push('Aucune élimination ce tour.');
+  }
+  const impE = ids.filter(id => G.joueurs[id].imposteur);
   G.devinetteFor = (cfg.devinette && impE.length) ? impE[0] : null;
   G.phase = 'resultat';
 }
@@ -639,16 +757,18 @@ const DED = {
     const deck = dedDeck(g), ctx = dedCtx(g);
     if (deck.length < 2) throw new Error('il faut au moins 2 cartes rôles dans l’onglet Contenu');
     const G = dedNewGame(g.cfg, names, deck, ctx);
-    startTour(G, g.cfg, Math.random);
+    if (g.cfg.mjTournant) G.phase = 'preparation'; // nombre de manches + premier MJ
+    else startTour(G, g.cfg, Math.random);
     return G;
   },
 
   vue(g) {
     const G = g.etat;
-    const pct = Math.min(100, (G.tour / g.cfg.nbTours) * 100);
-    const titres = { contexte: 'Carte contexte', roles: 'Distribution', indices: 'Indices', discussion: 'Discussion', vote: 'Vote', egalite: 'Égalité', verdict: 'Verdict', resultat: 'Résultat', devinette: 'Dernière chance', suite: 'Fin du tour', fin: 'Partie terminée' };
+    const pct = Math.min(100, (G.tour / nbManches(G, g.cfg)) * 100);
+    const titres = { preparation: 'Préparation', contexte: 'Carte contexte', roles: 'Distribution', indices: 'Indices', discussion: 'Discussion', vote: 'Vote', egalite: 'Égalité', verdict: 'Verdict', resultat: 'Résultat', devinette: 'Dernière chance', suite: 'Fin du tour', fin: 'Partie terminée' };
     let center;
     switch (G.phase) {
+      case 'preparation': center = prepView(g); break;
       case 'contexte': center = ctxView(g); break;
       case 'roles': center = rolesView(g); break;
       case 'indices': center = indicesView(g); break;
@@ -661,7 +781,7 @@ const DED = {
       case 'suite': center = suiteView(g); break;
       default: center = finView(g);
     }
-    return `<div class="row" style="margin-bottom:12px"><div class="grow"><b>Tour ${G.tour} / ${g.cfg.nbTours}</b> · <span class="help">${titres[G.phase] || ''}</span></div><div class="bar" style="width:220px"><i style="width:${pct}%"></i></div></div>
+    return `<div class="row" style="margin-bottom:12px"><div class="grow"><b>Tour ${G.tour} / ${nbManches(G, g.cfg)}</b> · <span class="help">${titres[G.phase] || ''}</span></div><div class="bar" style="width:220px"><i style="width:${pct}%"></i></div></div>
     <div class="gamegrid"><div>${center}</div><aside>${dedSidebar(g)}</aside></div>`;
   },
 
@@ -680,9 +800,31 @@ const DED = {
         }
         break;
       case 'g-vote-start': startVote(G); break;
+      case 'g-prep-mj': G.mj = Number(el.dataset.id); break;
+      case 'g-prep-go':
+        if (G.mj == null) break;
+        G.log.push('Partie en ' + G.nbManches + ' manche(s). Premier maître du jeu : ' + G.joueurs[G.mj].nom + '.');
+        startTour(G, cfg, Math.random);
+        break;
+      case 'g-select': {
+        const id = Number(el.dataset.t), sel = G.selection || (G.selection = []);
+        const k = Math.min(choixParVotant(G, cfg), candidatsPour(G, cfg, G.votants[G.vIdx]).length);
+        if (sel.includes(id)) G.selection = sel.filter(x => x !== id);
+        else if (sel.length < k) sel.push(id);
+        break;
+      }
+      case 'g-vote-multi': {
+        const cible = (G.selection || []).slice();
+        G.selection = [];
+        if (!cible.length) break;
+        if (cfg.verdictMode === 'individuel' && !G.revoteDone && G.cartes.imp && G.cartes.imp.verdict) { G.cible = cible; break; }
+        enregistrerVote(g, cible);
+        break;
+      }
       case 'g-vote': {
         const t = el.dataset.t;
         const cible = t === 'pass' ? 'pass' : Number(t);
+        G.selection = [];
         // Verdict individuel : demandé avec le premier vote (pas au second vote entre ex-aequo).
         if (cfg.verdictMode === 'individuel' && !G.revoteDone && G.cartes.imp && G.cartes.imp.verdict) { G.cible = cible; break; }
         enregistrerVote(g, cible);
@@ -700,7 +842,7 @@ const DED = {
         depouille(g);
         break;
       case 'g-revote':
-        G.revoteDone = true; G.candidats = G.tie.slice(); G.tie = null;
+        G.revoteDone = true; G.candidats = G.tie.slice(); G.tie = null; G.selection = [];
         G.log.push('Second vote entre les ex-aequo.');
         G.votes = {}; G.votants = actifIds(G); G.vIdx = 0; G.phase = 'vote';
         break;
@@ -720,7 +862,10 @@ const DED = {
     }
   },
 
-  field(k, el, g) { if (k === 'note') g.etat.joueurs[Number(el.dataset.id)].note = el.value; },
+  field(k, el, g) {
+    if (k === 'note') g.etat.joueurs[Number(el.dataset.id)].note = el.value;
+    if (k === 'manches') { const v = Number(el.value); if (Number.isFinite(v) && v >= 1) g.etat.nbManches = clamp(Math.round(v), 1, 30); }
+  },
 
   after: dedAfter,
 
@@ -736,11 +881,13 @@ const DED = {
 
   resume(g) {
     const c = g.cfg;
-    const rep = { fixe: `Fixe : ${c.nbImposteurs} imposteur(s)`, aleatoire: `Aléatoire : de ${c.aleatoireMin} à ${c.aleatoireMax}`, majorite: `Majorité / minorité : minorité de ${c.tailleMinorite}` }[c.repartition];
+    const rep = { seuil: `1 imposteur, 2 à partir de ${c.seuilDeux} joueurs dans la manche`, fixe: `Fixe : ${c.nbImposteurs} imposteur(s)`, aleatoire: `Aléatoire : de ${c.aleatoireMin} à ${c.aleatoireMax}`, majorite: `Majorité / minorité : minorité de ${c.tailleMinorite}` }[c.repartition];
     const lab = k => { const it = itemOf(DED, k); const o = it.opts.find(x => x[0] === c[k]); return o ? o[1] : c[k]; };
     return [
       ['Joueurs', String(c.nbJoueurs)],
       ['Répartition', rep],
+      ['Maître du jeu', c.mjTournant ? 'tournant (ne joue pas la manche), premier MJ et nombre de manches choisis au lancement' : 'non'],
+      ['Élimination', sansElim(c) ? 'non : on joue aux points, le plus de points gagne (ex æquo : tous vainqueurs)' : 'oui'],
       ['Tours maximum', String(c.nbTours)],
       ['Durée max estimée', dedDuree(c) + ' min'],
       ['Carte contexte', c.contexte ? 'Oui' : 'Non'],
@@ -765,23 +912,30 @@ const DED = {
     if (c.imposteurRecoit === 'jumelle' && c.verdictVisible === false && c.campVisibleSoi) w.push('Le camp affiché sur la carte trahit le verdict (bienveillant = bonne pratique) : désactivez « Le joueur voit son camp ».');
     if (c.repartition === 'fixe' && c.nbImposteurs * 2 >= c.nbJoueurs) w.push('Avec ce nombre d’imposteurs, les imposteurs sont majoritaires dès le départ.');
     if (c.repartition === 'majorite' && c.tailleMinorite * 2 >= c.nbJoueurs) w.push('La minorité est aussi grande que la majorité.');
-    if (c.nbEliminations >= c.nbJoueurs - 1) w.push('Trop d’éliminations par tour.');
+    if (!sansElim(c) && c.nbEliminations >= c.nbJoueurs - 1) w.push('Trop d’éliminations par tour.');
+    if (c.mjTournant && c.nbJoueurs < 4) w.push('Avec le maître du jeu tournant, il faut au moins 4 joueurs (3 par manche).');
     return w;
   },
 
   simuler(g) {
     const deck = dedDeck(g), ctx = dedCtx(g);
-    const st = { N: 1000, maj: 0, imp: 0, nul: 0, tours: 0, elims: 0 };
+    const st = { N: 1000, maj: 0, imp: 0, nul: 0, tours: 0, elims: 0, points: sansElim(g.cfg), manches: 0, imposteurs: 0, reperes: 0, exaequo: 0 };
     for (let i = 0; i < st.N; i++) {
       const G = dedSimuler(g.cfg, g.cfg.nbJoueurs, deck, ctx, Math.random);
       if (G.winner === 'majorite') st.maj++; else if (G.winner === 'imposteur') st.imp++; else st.nul++;
       st.tours += G.tour; st.elims += G.joueurs.filter(j => !j.vivant).length;
+      st.manches += G.stats.manches; st.imposteurs += G.stats.imposteurs; st.reperes += G.stats.reperes; if ((G.winners || []).length > 1) st.exaequo++;
     }
     return st;
   },
   simDesc: 'Joue 1000 parties avec des votes aléatoires (les indices ne sont pas simulés).',
   simHTML(r) {
     const pct = x => (100 * x / r.N).toFixed(1) + ' %';
+    if (r.points) return `<div class="gridcard" style="grid-template-columns:repeat(3,1fr)">
+      <div class="cell">Imposteurs repérés<b style="display:block;font-size:22px">${(100 * r.reperes / Math.max(1, r.imposteurs)).toFixed(1)} %</b></div>
+      <div class="cell">Parties avec ex æquo<b style="display:block;font-size:22px">${pct(r.exaequo)}</b></div>
+      <div class="cell">Manches par partie<b style="display:block;font-size:22px">${(r.manches / r.N).toFixed(1)}</b></div></div>
+      <p class="help" style="margin-top:8px">Votes au hasard : en vrai, les indices aident à repérer l’imposteur.</p>`;
     const w = [];
     if (r.imp / r.N > 0.65) w.push('Les imposteurs gagnent trop souvent.');
     if (r.maj / r.N > 0.85) w.push('La majorité gagne presque toujours.');
@@ -802,7 +956,7 @@ function dedSidebar(g) {
   const G = g.etat, cfg = g.cfg;
   let h = `<div class="card"><h3>Joueurs</h3>${G.joueurs.map(j => `
     <div class="pl ${j.vivant ? '' : 'out'}"><span class="av" style="background:${col(j.id)}">${esc(init(j.nom))}</span>
-      <span class="grow">${esc(j.nom)}${j.vivant ? '' : ' <small>(éliminé)</small>'}</span><b>${j.score}</b></div>`).join('')}</div>`;
+      <span class="grow">${esc(j.nom)}${j.vivant ? '' : ' <small>(éliminé)</small>'}${G.mj === j.id && !G.fini ? ' <span class="tag yellow">MJ</span>' : ''}</span><b>${j.score}</b></div>`).join('')}</div>`;
   if (cfg.carnet) h += `<div class="card"><h3>📒 Carnet de notes</h3>${G.joueurs.map(j => `
     <details style="margin-bottom:6px"><summary><b>${esc(j.nom)}</b></summary>
     <textarea data-field="note" data-id="${j.id}" rows="3" style="margin-top:6px">${esc(j.note)}</textarea></details>`).join('')}</div>`;
